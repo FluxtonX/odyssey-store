@@ -28,10 +28,10 @@ export default function CartDrawer() {
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
 
-  const handleCouponSubmit = (e: React.FormEvent) => {
+  const handleCouponSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError("");
-    const success = applyCoupon(couponInput);
+    const success = await applyCoupon(couponInput);
     if (success) {
       setCouponInput("");
     } else {

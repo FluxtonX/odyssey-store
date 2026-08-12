@@ -2,16 +2,45 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ShoppingBag, Menu, X, ChevronRight, ShieldCheck } from "lucide-react";
+import { ShoppingBag, Menu, X, ChevronRight, ShieldCheck, User, LogIn } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
 import { motion, AnimatePresence } from "framer-motion";
+import { getStoreAuthUrl } from "@/lib/authUrl";
 
 export default function GlassNavbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userInitials, setUserInitials] = useState("ME");
   const { items, openCartDrawer } = useCartStore();
 
   const totalCartCount = items.reduce((sum, item) => sum + item.quantity, 0);
+
+  const checkNavbarAuth = () => {
+    const token =
+      localStorage.getItem("spoken_odyssey_token") ||
+      localStorage.getItem("spokenOdysseyToken") ||
+      localStorage.getItem("authToken") ||
+      localStorage.getItem("token");
+
+    const isAuthed = !!token;
+    setIsAuthenticated(isAuthed);
+
+    try {
+      const rawUser =
+        localStorage.getItem("spoken_odyssey_user") || localStorage.getItem("user");
+      if (rawUser) {
+        const user = JSON.parse(rawUser);
+        const name = user.displayName || user.fullName || user.name || "Member";
+        const parts = name.trim().split(" ");
+        setUserInitials(
+          parts.length >= 2
+            ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+            : name.substring(0, 2).toUpperCase()
+        );
+      }
+    } catch (_) {}
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -22,7 +51,16 @@ export default function GlassNavbar() {
       }
     };
     window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+
+    checkNavbarAuth();
+    window.addEventListener("spoken_auth_changed", checkNavbarAuth);
+    window.addEventListener("storage", checkNavbarAuth);
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("spoken_auth_changed", checkNavbarAuth);
+      window.removeEventListener("storage", checkNavbarAuth);
+    };
   }, []);
 
   return (
@@ -63,6 +101,28 @@ export default function GlassNavbar() {
 
           {/* Action CTAs */}
           <div className="flex items-center gap-3">
+            {/* User Auth Profile or Sign-In */}
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className="flex items-center gap-2 p-1.5 pr-3 rounded-2xl bg-gray-100/80 hover:bg-gray-200/80 border border-gray-200 transition-all text-xs font-bold text-gray-800"
+                title="Account & Orders"
+              >
+                <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white flex items-center justify-center text-[11px] font-bold shadow-xs">
+                  {userInitials}
+                </span>
+                <span className="hidden sm:inline">Orders</span>
+              </Link>
+            ) : (
+              <a
+                href={getStoreAuthUrl()}
+                className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gray-100/80 hover:bg-gray-200/80 border border-gray-200 transition-all text-xs font-semibold text-gray-700"
+              >
+                <LogIn size={14} className="text-[#2563EB]" />
+                <span>Sign In</span>
+              </a>
+            )}
+
             {/* Cart Trigger */}
             <button
               onClick={openCartDrawer}
@@ -136,9 +196,17 @@ export default function GlassNavbar() {
               <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-700 hover:text-gray-900 transition">
                 Order Dashboard
               </Link>
-              <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-500 hover:text-gray-900 transition">
-                Admin Management
-              </Link>
+              {!isAuthenticated ? (
+                <a href={getStoreAuthUrl()} className="text-2xl font-bold text-[#2563EB] flex items-center gap-2">
+                  <LogIn size={22} />
+                  <span>Sign In</span>
+                </a>
+              ) : (
+                <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                  <User size={22} className="text-[#2563EB]" />
+                  <span>My Account</span>
+                </Link>
+              )}
             </nav>
 
             <div className="flex flex-col gap-4 border-t border-gray-200 pt-6">

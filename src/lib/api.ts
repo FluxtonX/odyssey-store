@@ -3,13 +3,14 @@
  * All requests go to the backend /api/v1/store/* with the Spoken Odyssey user JWT.
  */
 
-const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
 const STORE_BASE = `${BASE_URL}/api/v1/store`;
 
-const getAuthToken = (): string | null => {
+export const getAuthToken = (): string | null => {
   if (typeof window === "undefined") return null;
   return (
     localStorage.getItem("spoken_odyssey_token") ||
+    localStorage.getItem("spokenOdysseyToken") ||
     localStorage.getItem("authToken") ||
     localStorage.getItem("token") ||
     null
@@ -271,6 +272,11 @@ export const paymentsApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  verifySession: (body: { sessionId?: string; orderId?: string }) =>
+    request<StoreOrder>("/payments/verify-session", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
 
 // ===========================
@@ -334,6 +340,11 @@ export const ordersApi = {
     request<StoreOrder[]>(`/orders?page=${page}&limit=${limit}`),
   getById: (id: string) => request<StoreOrder>(`/orders/${id}`),
   getTracking: (id: string) => request<OrderTracking>(`/orders/${id}/tracking`),
+  dispatch: (id: string, body?: { carrier?: string; trackingNumber?: string; labelUrl?: string; notes?: string }) =>
+    request<{ success: boolean; status: string; shipment: any }>(`/orders/${id}/dispatch`, {
+      method: "POST",
+      body: JSON.stringify(body || {}),
+    }),
 };
 
 // ===========================

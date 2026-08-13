@@ -2,15 +2,21 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ShoppingBag, Menu, X, ChevronRight, ShieldCheck, User, LogIn } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
 import { motion, AnimatePresence } from "framer-motion";
 import { getStoreAuthUrl } from "@/lib/authUrl";
 
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5001";
+
 export default function GlassNavbar() {
+  const pathname = usePathname();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userName, setUserName] = useState("Member");
+  const [userPhoto, setUserPhoto] = useState<string | null>(null);
   const [userInitials, setUserInitials] = useState("ME");
   const { items, openCartDrawer } = useCartStore();
 
@@ -32,6 +38,9 @@ export default function GlassNavbar() {
       if (rawUser) {
         const user = JSON.parse(rawUser);
         const name = user.displayName || user.fullName || user.name || "Member";
+        setUserName(name);
+        const photo = user.photoURL || user.photoUrl || user.avatar || user.picture || user.image || null;
+        setUserPhoto(photo);
         const parts = name.trim().split(" ");
         setUserInitials(
           parts.length >= 2
@@ -40,6 +49,30 @@ export default function GlassNavbar() {
         );
       }
     } catch (_) {}
+
+    // Fetch latest user profile & photo from backend
+    if (isAuthed && token) {
+      fetch(`${BACKEND_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => res.json())
+        .then((resData) => {
+          if (resData.success && resData.data) {
+            const u = resData.data;
+            if (u.photoURL) setUserPhoto(u.photoURL);
+            const name = u.displayName || u.fullName || u.name || "Member";
+            setUserName(name);
+            const parts = name.trim().split(" ");
+            setUserInitials(
+              parts.length >= 2
+                ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+                : name.substring(0, 2).toUpperCase()
+            );
+            localStorage.setItem("spoken_odyssey_user", JSON.stringify(u));
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -63,12 +96,24 @@ export default function GlassNavbar() {
     };
   }, []);
 
+  const navLinks = [
+    { label: "Home", href: "/" },
+    { label: "Recording Glasses", href: "/product", badge: "In Stock" },
+    { label: "Specifications", href: "/specs" },
+    { label: "FAQ", href: "/faq" },
+  ];
+
+  const isLinkActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
   return (
     <>
       <header
         className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
           isScrolled
-            ? "py-3 bg-white/85 backdrop-blur-xl border-b border-gray-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]"
+            ? "py-3 bg-white/90 backdrop-blur-xl border-b border-gray-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.04)]"
             : "py-5 bg-transparent"
         }`}
       >
@@ -88,28 +133,61 @@ export default function GlassNavbar() {
             </div>
           </Link>
 
-          {/* Desktop Nav Links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-gray-600">
-            <Link href="/" className="hover:text-gray-900 transition-colors cursor-pointer">Home</Link>
-            <Link href="/product" className="hover:text-gray-900 transition-colors cursor-pointer flex items-center gap-1.5">
-              <span>Recording Glasses</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#10B981]/10 text-[#10B981] text-[10px] font-bold uppercase">In Stock</span>
-            </Link>
-            <Link href="/specs" className="hover:text-gray-900 transition-colors cursor-pointer">Specifications</Link>
-            <Link href="/faq" className="hover:text-gray-900 transition-colors cursor-pointer">FAQ</Link>
+          {/* Desktop Nav Links with Order Now Color Active Styling */}
+          <nav className="hidden md:flex items-center gap-2 p-1 bg-gray-100/70 backdrop-blur-md rounded-2xl border border-gray-200/60">
+            {navLinks.map((link) => {
+              const active = isLinkActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer ${
+                    active
+                      ? "text-white bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] shadow-[0_4px_14px_rgba(37,99,235,0.35)] scale-[1.02]"
+                      : "text-gray-600 hover:text-gray-900 hover:bg-white/80"
+                  }`}
+                >
+                  <span>{link.label}</span>
+                  {link.badge && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase transition-all ${
+                        active
+                          ? "bg-white/25 text-white"
+                          : "bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20"
+                      }`}
+                    >
+                      {link.badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Action CTAs */}
           <div className="flex items-center gap-3">
-            {/* User Auth Profile or Sign-In */}
+            {/* User Auth Profile Badge or Sign-In */}
             {isAuthenticated ? (
               <Link
                 href="/dashboard"
-                className="flex items-center gap-2 p-1.5 pr-3 rounded-2xl bg-gray-100/80 hover:bg-gray-200/80 border border-gray-200 transition-all text-xs font-bold text-gray-800"
+                className={`flex items-center gap-2 p-1.5 pr-3 rounded-2xl border transition-all text-xs font-bold ${
+                  pathname.startsWith("/dashboard")
+                    ? "bg-[#2563EB]/10 border-[#2563EB]/40 text-[#2563EB] shadow-xs"
+                    : "bg-gray-100/80 hover:bg-gray-200/80 border-gray-200 text-gray-800"
+                }`}
                 title="Account & Orders"
               >
-                <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white flex items-center justify-center text-[11px] font-bold shadow-xs">
-                  {userInitials}
+                <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white flex items-center justify-center text-[11px] font-bold shadow-xs overflow-hidden shrink-0">
+                  {userPhoto ? (
+                    <img
+                      src={userPhoto}
+                      alt={userName}
+                      className="w-full h-full object-cover"
+                      onError={() => setUserPhoto(null)}
+                    />
+                  ) : (
+                    userInitials
+                  )}
                 </span>
                 <span className="hidden sm:inline">Orders</span>
               </Link>
@@ -138,7 +216,7 @@ export default function GlassNavbar() {
               )}
             </button>
 
-            {/* Buy Now Primary CTA */}
+            {/* Order Now Primary CTA */}
             <Link
               href="/product"
               className="glass-button-primary hidden sm:flex items-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs font-semibold tracking-wide cursor-pointer"
@@ -181,30 +259,79 @@ export default function GlassNavbar() {
               </button>
             </div>
 
-            <nav className="flex flex-col gap-6 py-8">
-              <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-900 hover:text-[#2563EB] transition">
-                Home
-              </Link>
-              <Link href="/product" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-[#2563EB] flex items-center justify-between">
-                <span>Recording Glasses</span>
-                <span className="text-xs px-2.5 py-1 rounded-full bg-[#10B981]/10 text-[#10B981] font-semibold">In Stock</span>
-              </Link>
-              <Link href="/cart" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-900 hover:text-[#2563EB] transition flex items-center justify-between">
-                <span>Shopping Cart</span>
+            <nav className="flex flex-col gap-3 py-6">
+              {navLinks.map((link) => {
+                const active = isLinkActive(link.href);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`text-lg font-bold p-3 rounded-2xl transition flex items-center justify-between ${
+                      active
+                        ? "text-white bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] shadow-[0_4px_14px_rgba(37,99,235,0.3)]"
+                        : "text-gray-800 hover:bg-gray-100"
+                    }`}
+                  >
+                    <span>{link.label}</span>
+                    {link.badge && (
+                      <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                        active ? "bg-white/20 text-white" : "bg-[#10B981]/10 text-[#10B981]"
+                      }`}>
+                        {link.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+
+              <Link
+                href="/cart"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`text-lg font-bold p-3 rounded-2xl transition flex items-center justify-between ${
+                  pathname === "/cart"
+                    ? "text-white bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] shadow-[0_4px_14px_rgba(37,99,235,0.3)]"
+                    : "text-gray-800 hover:bg-gray-100"
+                }`}
+              >
+                <span>Shopping Bag</span>
                 <span className="text-xs px-3 py-1 rounded-full bg-[#2563EB] text-white font-bold">{totalCartCount}</span>
               </Link>
-              <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-700 hover:text-gray-900 transition">
-                Order Dashboard
+
+              <Link
+                href="/dashboard"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`text-lg font-bold p-3 rounded-2xl transition flex items-center justify-between ${
+                  pathname.startsWith("/dashboard")
+                    ? "text-white bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] shadow-[0_4px_14px_rgba(37,99,235,0.3)]"
+                    : "text-gray-800 hover:bg-gray-100"
+                }`}
+              >
+                <span>Order Dashboard</span>
               </Link>
+
               {!isAuthenticated ? (
-                <a href={getStoreAuthUrl()} className="text-2xl font-bold text-[#2563EB] flex items-center gap-2">
-                  <LogIn size={22} />
+                <a
+                  href={getStoreAuthUrl()}
+                  className="text-lg font-bold text-[#2563EB] p-3 rounded-2xl bg-blue-50 border border-blue-200/60 flex items-center gap-2"
+                >
+                  <LogIn size={20} />
                   <span>Sign In</span>
                 </a>
               ) : (
-                <Link href="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                  <User size={22} className="text-[#2563EB]" />
-                  <span>My Account</span>
+                <Link
+                  href="/dashboard"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="text-lg font-bold text-gray-900 p-3 rounded-2xl bg-gray-100 flex items-center gap-3"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#06B6D4] text-white flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
+                    {userPhoto ? (
+                      <img src={userPhoto} alt={userName} className="w-full h-full object-cover" />
+                    ) : (
+                      userInitials
+                    )}
+                  </div>
+                  <span>{userName}</span>
                 </Link>
               )}
             </nav>
@@ -213,7 +340,7 @@ export default function GlassNavbar() {
               <Link
                 href="/product"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="glass-button-primary w-full py-4 rounded-2xl font-semibold text-sm text-center flex items-center justify-center gap-2"
+                className="glass-button-primary w-full py-4 rounded-2xl font-semibold text-sm text-center flex items-center justify-center gap-2 shadow-lg shadow-[#2563EB]/25"
               >
                 <span>Configure Glasses</span>
                 <ChevronRight size={18} />

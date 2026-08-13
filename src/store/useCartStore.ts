@@ -2,8 +2,8 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { RecordingGlassesProduct, GlassesVariant, GlassesStorage, GlassesLens } from "@/data/products";
-import { cartApi, couponsApi, StoreCart } from "@/lib/api";
+import { RecordingGlassesProduct, GlassesVariant, GlassesStorage, GlassesLens, RECORDING_GLASSES_PRODUCTS } from "@/data/products";
+import { cartApi, couponsApi, StoreCart, getAuthToken } from "@/lib/api";
 
 export interface CartItem {
   cartItemId: string;
@@ -17,6 +17,7 @@ export interface CartItem {
 }
 
 interface CartStore {
+  userId: string | null;
   items: CartItem[];
   isCartDrawerOpen: boolean;
   appliedCoupon: string | null;
@@ -25,19 +26,18 @@ interface CartStore {
   backendCart: StoreCart | null;
   isSyncing: boolean;
 
-  // Local (instant) operations
-  addItem: (product: RecordingGlassesProduct, variant: GlassesVariant, storage: GlassesStorage, lens: GlassesLens, quantity?: number) => void;
-  removeItem: (cartItemId: string) => void;
-  updateQuantity: (cartItemId: string, quantity: number) => void;
-  clearCart: () => void;
+  // Local & backend operations
+  addItem: (product: RecordingGlassesProduct, variant: GlassesVariant, storage: GlassesStorage, lens: GlassesLens, quantity?: number) => Promise<void>;
+  removeItem: (cartItemId: string) => Promise<void>;
+  updateQuantity: (cartItemId: string, quantity: number) => Promise<void>;
+  clearCart: () => Promise<void>;
 
   // Coupon
   applyCoupon: (code: string) => Promise<boolean>;
   removeCoupon: () => void;
 
-  // Backend sync (called after auth)
+  // Backend sync
   syncWithBackend: () => Promise<void>;
-  addItemToBackend: (productId: string, variantId: string | undefined, storageOptionId: string | undefined, lensOptionId: string | undefined, quantity: number) => Promise<void>;
 
   // Drawer
   openCartDrawer: () => void;
@@ -51,9 +51,22 @@ interface CartStore {
   getGrandTotal: () => number;
 }
 
+const getCurrentUserId = (): string | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("spoken_odyssey_user") || localStorage.getItem("user");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.id || parsed?._id || null;
+  } catch (_) {
+    return null;
+  }
+};
+
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
+      userId: null,
       items: [],
       isCartDrawerOpen: false,
       appliedCoupon: null,
@@ -62,10 +75,11 @@ export const useCartStore = create<CartStore>()(
       backendCart: null,
       isSyncing: false,
 
-      addItem: (product, variant, storage, lens, quantity = 1) => {
+      addItem: async (product, variant, storage, lens, quantity = 1) => {
         const unitPrice = product.basePrice + storage.priceAdd + lens.priceAdd;
         const cartItemId = `${product.id}-${variant.id}-${storage.id}-${lens.id}`;
 
+        // 1. Instant local state update
         set((state) => {
           const existingIndex = state.items.findIndex((i) => i.cartItemId === cartItemId);
           if (existingIndex > -1) {
@@ -78,25 +92,65 @@ export const useCartStore = create<CartStore>()(
             isCartDrawerOpen: true,
           };
         });
+
+        // 2. Persist to backend DB if logged in
+        if (getAuthToken()) {
+          try {
+            const result = await cartApi.addItem({
+              productId: product.slug || product.id,
+              variantId: variant.id,
+              storageOptionId: storage.id,
+              lensOptionId: lens.id,
+              quantity,
+            });
+            if (result.success && result.data) {
+              set({ backendCart: result.data });
+            }
+          } catch (e) {
+            console.warn("Background cart save:", e);
+          }
+        }
       },
 
-      removeItem: (cartItemId) => {
+      removeItem: async (cartItemId) => {
+        const itemToRemove = get().items.find((i) => i.cartItemId === cartItemId);
         set((state) => ({
           items: state.items.filter((i) => i.cartItemId !== cartItemId),
         }));
+
+        if (getAuthToken() && itemToRemove?.id) {
+          try {
+            await cartApi.removeItem(itemToRemove.id);
+          } catch (_) {}
+        }
       },
 
-      updateQuantity: (cartItemId, quantity) => {
+      updateQuantity: async (cartItemId, quantity) => {
         if (quantity <= 0) {
           get().removeItem(cartItemId);
           return;
         }
+
+        const currentItem = get().items.find((i) => i.cartItemId === cartItemId);
         set((state) => ({
           items: state.items.map((i) => (i.cartItemId === cartItemId ? { ...i, quantity } : i)),
         }));
+
+        if (getAuthToken() && currentItem?.id) {
+          try {
+            await cartApi.updateQuantity(currentItem.id, quantity);
+          } catch (_) {}
+        }
       },
 
-      clearCart: () => set({ items: [], appliedCoupon: null, discountPercentage: 0, discountAmount: 0, backendCart: null }),
+      clearCart: async () => {
+        set({ items: [], appliedCoupon: null, discountPercentage: 0, discountAmount: 0, backendCart: null });
+        if (getAuthToken()) {
+          try {
+            await cartApi.clear();
+          } catch (_) {}
+        }
+      },
 
       applyCoupon: async (code) => {
         const subtotal = get().getSubtotal();
@@ -112,10 +166,9 @@ export const useCartStore = create<CartStore>()(
             });
             return true;
           }
-        } catch (_) {
-          // Fall through to local validation
-        }
-        // Fallback local validation (offline)
+        } catch (_) {}
+
+        // Fallback local validation
         const clean = code.trim().toUpperCase();
         if (clean === "ODYSSEY10" || clean === "SPOKEN10") {
           const localDiscount = (subtotal * 10) / 100;
@@ -134,15 +187,32 @@ export const useCartStore = create<CartStore>()(
       syncWithBackend: async () => {
         set({ isSyncing: true });
         try {
+          const token = getAuthToken();
+          const currentUid = getCurrentUserId();
+          const prevUid = get().userId;
+
+          // ONLY clear if switching between two DIFFERENT logged-in accounts
+          if (prevUid && currentUid && prevUid !== currentUid) {
+            set({ userId: currentUid, items: [], backendCart: null });
+          } else if (currentUid) {
+            set({ userId: currentUid });
+          }
+
+          if (!token) {
+            set({ isSyncing: false });
+            return;
+          }
+
           const couponCode = get().appliedCoupon || undefined;
           let result = await cartApi.get(couponCode);
 
-          // If backend cart is empty, but local items exist, sync them to the server DB
-          if (result.success && (!result.data?.items || result.data.items.length === 0) && get().items.length > 0) {
-            for (const item of get().items) {
+          // If local items exist, make sure they are saved to backend DB
+          const currentLocalItems = get().items;
+          if (currentLocalItems.length > 0) {
+            for (const item of currentLocalItems) {
               try {
                 await cartApi.addItem({
-                  productId: item.product.id,
+                  productId: item.product.slug || item.product.id,
                   variantId: item.variant.id,
                   storageOptionId: item.storage.id,
                   lensOptionId: item.lens.id,
@@ -155,6 +225,42 @@ export const useCartStore = create<CartStore>()(
 
           if (result.success && result.data) {
             set({ backendCart: result.data, isSyncing: false });
+
+            // If backend has items and local items is currently empty, load backend items
+            if (result.data.items && result.data.items.length > 0 && currentLocalItems.length === 0) {
+              const mappedItems: CartItem[] = result.data.items.map((bi) => {
+                const matchedProd = RECORDING_GLASSES_PRODUCTS.find(
+                  (p) => p.id === bi.product?.id || p.slug === bi.product?.slug
+                ) || RECORDING_GLASSES_PRODUCTS[0];
+
+                const matchedVariant =
+                  matchedProd.variants.find((v) => v.id === bi.variant?.id || v.name === bi.variant?.name) ||
+                  matchedProd.variants[0];
+
+                const matchedStorage =
+                  matchedProd.storageOptions.find(
+                    (s) => s.id === bi.storage?.id || s.size === bi.storage?.size || s.size === bi.storage?.name
+                  ) || matchedProd.storageOptions[0];
+
+                const matchedLens =
+                  matchedProd.lensOptions.find((l) => l.id === bi.lens?.id || l.name === bi.lens?.name) ||
+                  matchedProd.lensOptions[0];
+
+                return {
+                  id: bi.id,
+                  cartItemId: bi.cartItemId || `${matchedProd.id}-${matchedVariant.id}-${matchedStorage.id}-${matchedLens.id}`,
+                  product: matchedProd,
+                  variant: matchedVariant,
+                  storage: matchedStorage,
+                  lens: matchedLens,
+                  quantity: bi.quantity,
+                  unitPrice: bi.unitPrice,
+                };
+              });
+
+              set({ items: mappedItems });
+            }
+
             if (result.data.appliedCoupon) {
               set({
                 discountAmount: result.data.discount,
@@ -169,23 +275,13 @@ export const useCartStore = create<CartStore>()(
         }
       },
 
-      addItemToBackend: async (productId, variantId, storageOptionId, lensOptionId, quantity) => {
-        try {
-          const result = await cartApi.addItem({ productId, variantId, storageOptionId, lensOptionId, quantity });
-          if (result.success && result.data) {
-            set({ backendCart: result.data, isCartDrawerOpen: true });
-          }
-        } catch (_) {}
-      },
-
       openCartDrawer: () => set({ isCartDrawerOpen: true }),
       closeCartDrawer: () => set({ isCartDrawerOpen: false }),
       toggleCartDrawer: () => set((state) => ({ isCartDrawerOpen: !state.isCartDrawerOpen })),
 
       getSubtotal: () => {
-        // Use backend cart if available and synced
         const bc = get().backendCart;
-        if (bc && bc.items.length > 0) return bc.subtotal;
+        if (bc && bc.items && bc.items.length > 0) return bc.subtotal;
         return get().items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
       },
 
@@ -216,6 +312,7 @@ export const useCartStore = create<CartStore>()(
     {
       name: "odyssey_cart_storage",
       partialize: (state) => ({
+        userId: state.userId,
         items: state.items,
         appliedCoupon: state.appliedCoupon,
         discountPercentage: state.discountPercentage,

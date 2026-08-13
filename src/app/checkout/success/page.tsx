@@ -7,7 +7,9 @@ import GlassNavbar from "@/components/layout/GlassNavbar";
 import GlassFooter from "@/components/layout/GlassFooter";
 import Link from "next/link";
 import { CheckCircle2, PackageCheck, ArrowRight, Printer, Clock, Truck, Box } from "lucide-react";
-import { ordersApi, OrderTracking } from "@/lib/api";
+import { ordersApi, paymentsApi, OrderTracking } from "@/lib/api";
+
+import { useCartStore } from "@/store/useCartStore";
 
 const TIMELINE_STEPS = [
   { status: "PENDING_PAYMENT", label: "Order Placed", bg: "bg-[#10B981]" },
@@ -21,36 +23,77 @@ function SuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId");
   const orderNumber = searchParams.get("orderNumber");
+  const sessionId = searchParams.get("session_id");
 
   const [tracking, setTracking] = useState<OrderTracking | null>(null);
   const [loading, setLoading] = useState(false);
+  const { clearCart } = useCartStore();
 
   useEffect(() => {
+    // Clear cart once order is confirmed and user lands on success page
+    clearCart();
+
     confetti({
       particleCount: 120,
       spread: 70,
       origin: { y: 0.6 },
       colors: ["#2563EB", "#06B6D4", "#10B981", "#1E293B"],
     });
-  }, []);
+  }, [clearCart]);
 
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId && !sessionId) return;
     setLoading(true);
-    ordersApi
-      .getTracking(orderId)
-      .then((res) => {
-        if (res.success) setTracking(res.data);
+
+    // 1. Immediately verify Stripe checkout session with backend
+    paymentsApi
+      .verifySession({
+        sessionId: sessionId || undefined,
+        orderId: orderId || undefined,
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [orderId]);
+      .finally(() => {
+        // 2. Fetch updated tracking details
+        const targetId = orderId || sessionId || "";
+        if (targetId) {
+          ordersApi
+            .getTracking(targetId)
+            .then((res) => {
+              if (res.success) setTracking(res.data);
+            })
+            .catch(() => {})
+            .finally(() => setLoading(false));
+        } else {
+          setLoading(false);
+        }
+      });
+  }, [orderId, sessionId]);
 
   const displayOrderNumber = tracking?.orderNumber || orderNumber || "#ODYSSEY-XXXXX";
 
-  const currentStatusIndex = TIMELINE_STEPS.findIndex(
-    (s) => s.status === (tracking?.status || "PAID")
-  );
+  const getTimelineStatusIndex = (status?: string) => {
+    if (!status) return 1;
+    const s = status.toUpperCase();
+    if (s === "PENDING_PAYMENT") return 0;
+    if (s === "PAID") return 1;
+    if (s === "PROCESSING") return 2;
+    if (s === "PACKED" || s === "SHIPPED" || s === "IN_TRANSIT") return 3;
+    if (s === "OUT_FOR_DELIVERY" || s === "DELIVERED") return 4;
+    return 1;
+  };
+
+  const getCarrierTrackingUrl = (carrier?: string, trackingNumber?: string) => {
+    if (!trackingNumber) return null;
+    const c = (carrier || "").toLowerCase();
+    if (c.includes("dhl")) return `https://www.dhl.com/en/express/tracking.html?AWB=${trackingNumber}`;
+    if (c.includes("fedex")) return `https://www.fedex.com/fedextrack/?trknbr=${trackingNumber}`;
+    if (c.includes("ups")) return `https://www.ups.com/track?tracknum=${trackingNumber}`;
+    if (c.includes("usps")) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${trackingNumber}`;
+    return `https://track.easypost.com/${trackingNumber}`;
+  };
+
+  const currentStatusIndex = getTimelineStatusIndex(tracking?.status);
+  const trackingUrl = getCarrierTrackingUrl(tracking?.tracking?.carrier, tracking?.tracking?.trackingNumber);
 
   return (
     <main className="pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto text-center space-y-8">
@@ -89,16 +132,29 @@ function SuccessContent() {
           </div>
         </div>
 
-        {/* Tracking Number */}
+        {/* Tracking Number with Live Courier Tracking Link */}
         {tracking?.tracking?.trackingNumber && (
-          <div className="flex items-center justify-between bg-[#F8F9FB] rounded-2xl p-4 border border-gray-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F8F9FB] rounded-2xl p-4 border border-gray-200">
             <div>
-              <span className="text-xs text-gray-500 font-semibold uppercase">Tracking Number</span>
-              <p className="text-sm font-bold text-gray-900">{tracking.tracking.trackingNumber}</p>
+              <span className="text-xs text-gray-500 font-semibold uppercase">Courier Tracking Number</span>
+              <p className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                <span>{tracking.tracking.trackingNumber}</span>
+                <span className="text-[10px] font-semibold text-[#2563EB] bg-[#2563EB]/10 px-2.5 py-0.5 rounded-full border border-[#2563EB]/20">
+                  {tracking.tracking.carrier}
+                </span>
+              </p>
             </div>
-            <span className="text-xs font-semibold text-[#2563EB] bg-[#2563EB]/10 px-3 py-1 rounded-full border border-[#2563EB]/20">
-              {tracking.tracking.carrier}
-            </span>
+            {trackingUrl && (
+              <a
+                href={trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold transition shadow-xs self-start sm:self-center"
+              >
+                <span>Track on {tracking.tracking.carrier}</span>
+                <ArrowRight size={13} />
+              </a>
+            )}
           </div>
         )}
 

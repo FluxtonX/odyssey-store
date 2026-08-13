@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Truck, ShieldCheck, Award, Headphones, Check } from "lucide-react";
 import { useState } from "react";
 
 export default function GlassFooter() {
+  const pathname = usePathname();
   const [emailInput, setEmailInput] = useState("");
   const [isSubscribed, setIsSubscribed] = useState(false);
 
@@ -16,6 +18,26 @@ export default function GlassFooter() {
       setTimeout(() => setIsSubscribed(false), 4000);
     }
   };
+
+  const isLinkActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const smartGlassesLinks = [
+    { label: "Pro Titanium 4K", href: "/product" },
+    { label: "Sport Polarized", href: "/product" },
+    { label: "Audio & Blue-Light", href: "/product" },
+    { label: "Hardware Specs", href: "/specs" },
+  ];
+
+  const storeNavLinks = [
+    { label: "Product Story", href: "/" },
+    { label: "Shopping Bag", href: "/cart" },
+    { label: "Secure Checkout", href: "/checkout" },
+    { label: "Order Tracking", href: "/dashboard" },
+    { label: "Store FAQ", href: "/faq" },
+  ];
 
   return (
     <footer className="bg-[#F8F9FB] border-t border-gray-200 text-gray-700 relative overflow-hidden pt-16 pb-12">
@@ -91,14 +113,14 @@ export default function GlassFooter() {
                 />
                 <button
                   type="submit"
-                  className="glass-button-primary px-5 py-3 rounded-xl text-xs font-semibold uppercase shrink-0 cursor-pointer flex items-center gap-1"
+                  className="glass-button-primary px-5 py-3 rounded-xl text-xs font-semibold uppercase shrink-0 cursor-pointer flex items-center gap-1 shadow-md shadow-[#2563EB]/25"
                 >
                   {isSubscribed ? <Check size={16} /> : <span>Join</span>}
                 </button>
               </div>
               {isSubscribed && (
                 <p className="text-xs text-[#10B981] font-semibold mt-2 flex items-center gap-1">
-                  <Check size={14} /> You're on the VIP launch list! Check your inbox.
+                  <Check size={14} /> You&apos;re on the VIP launch list! Check your inbox.
                 </p>
               )}
             </form>
@@ -107,23 +129,54 @@ export default function GlassFooter() {
           {/* Quick Links */}
           <div>
             <h5 className="font-bold text-xs text-gray-900 uppercase tracking-wider mb-4">Smart Glasses</h5>
-            <ul className="space-y-3 text-sm font-medium text-gray-600">
-              <li><Link href="/product" className="hover:text-gray-900 transition">Pro Titanium 4K</Link></li>
-              <li><Link href="/product" className="hover:text-gray-900 transition">Sport Polarized</Link></li>
-              <li><Link href="/product" className="hover:text-gray-900 transition">Audio & Blue-Light</Link></li>
-              <li><Link href="/product" className="hover:text-gray-900 transition">Prescription Lenses</Link></li>
+            <ul className="space-y-3 text-sm font-medium">
+              {smartGlassesLinks.map((item) => {
+                const active = isLinkActive(item.href);
+                return (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      className={`transition-all flex items-center gap-2 ${
+                        active
+                          ? "text-[#2563EB] font-bold"
+                          : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      {active && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] shadow-[0_0_8px_#2563EB]" />
+                      )}
+                      <span>{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
           {/* Platform Links */}
           <div>
             <h5 className="font-bold text-xs text-gray-900 uppercase tracking-wider mb-4">Store Navigation</h5>
-            <ul className="space-y-3 text-sm font-medium text-gray-600">
-              <li><Link href="/" className="hover:text-gray-900 transition">Product Story</Link></li>
-              <li><Link href="/cart" className="hover:text-gray-900 transition">Cart Overview</Link></li>
-              <li><Link href="/checkout" className="hover:text-gray-900 transition">Secure Checkout</Link></li>
-              <li><Link href="/dashboard" className="hover:text-gray-900 transition">Order Tracking</Link></li>
-              <li><Link href="/admin" className="hover:text-gray-900 transition">Admin Management</Link></li>
+            <ul className="space-y-3 text-sm font-medium">
+              {storeNavLinks.map((item) => {
+                const active = isLinkActive(item.href);
+                return (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      className={`transition-all flex items-center gap-2 ${
+                        active
+                          ? "text-[#2563EB] font-bold"
+                          : "text-gray-600 hover:text-gray-900"
+                      }`}
+                    >
+                      {active && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] shadow-[0_0_8px_#2563EB]" />
+                      )}
+                      <span>{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
@@ -131,7 +184,7 @@ export default function GlassFooter() {
           <div>
             <h5 className="font-bold text-xs text-gray-900 uppercase tracking-wider mb-4">Support & Legal</h5>
             <ul className="space-y-3 text-sm font-medium text-gray-500">
-              <li><a href="#faq" className="hover:text-gray-900 transition">Frequently Asked Questions</a></li>
+              <li><Link href="/faq" className="hover:text-gray-900 transition">Frequently Asked Questions</Link></li>
               <li><a href="#" className="hover:text-gray-900 transition">Privacy & Data Security</a></li>
               <li><a href="#" className="hover:text-gray-900 transition">Terms of Service</a></li>
               <li><a href="#" className="hover:text-gray-900 transition">Return & Exchange Policy</a></li>

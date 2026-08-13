@@ -107,6 +107,12 @@ export default function CheckoutPage() {
       return;
     }
 
+    const payloadItems = items.length > 0 ? items : (backendCart?.items || []);
+    if (payloadItems.length === 0) {
+      setPaymentError("Your bag is empty. Please add Smart Glasses to your bag before checking out.");
+      return;
+    }
+
     setIsRedirectingToStripe(true);
     setPaymentError(null);
 
@@ -117,12 +123,12 @@ export default function CheckoutPage() {
 
       const result = await paymentsApi.createCheckoutSession({
         couponCode: appliedCoupon || undefined,
-        items: items.map((i) => ({
-          productId: i.product.id,
-          variantId: i.variant.id,
-          storageOptionId: i.storage.id,
-          lensOptionId: i.lens.id,
-          quantity: i.quantity,
+        items: payloadItems.map((i: any) => ({
+          productId: i.product?.slug || i.product?.id || i.productId || "pro-titanium-4k",
+          variantId: i.variant?.id || i.variantId,
+          storageOptionId: i.storage?.id || i.storageOptionId,
+          lensOptionId: i.lens?.id || i.lensOptionId,
+          quantity: i.quantity || 1,
         })),
         shippingAddress: {
           firstName: formData.firstName,
@@ -141,8 +147,7 @@ export default function CheckoutPage() {
       });
 
       if (result.success && result.data?.checkoutUrl) {
-        // Clear local cart storage and navigate user directly to official Stripe hosted page
-        clearCart();
+        // Do NOT clear cart here. The cart is only cleared on /checkout/success after payment is confirmed.
         window.location.href = result.data.checkoutUrl;
       } else {
         throw new Error(result.message || "Could not generate Stripe Checkout session.");

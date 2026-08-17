@@ -35,7 +35,7 @@ export default function ProductCustomizerPage() {
   };
 
   const handleBuyNow = () => {
-    addItem(selectedProduct, selectedVariant, selectedStorage, selectedLens, 1);
+    addItem(selectedProduct, selectedVariant, selectedStorage, selectedLens, 1, "set");
     router.push("/checkout");
   };
 

@@ -189,6 +189,7 @@ export const cartApi = {
     storageOptionId?: string;
     lensOptionId?: string;
     quantity?: number;
+    mode?: "add" | "set";
   }) =>
     request<StoreCart>("/cart/items", {
       method: "POST",

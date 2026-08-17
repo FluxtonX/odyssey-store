@@ -27,7 +27,7 @@ interface CartStore {
   isSyncing: boolean;
 
   // Local & backend operations
-  addItem: (product: RecordingGlassesProduct, variant: GlassesVariant, storage: GlassesStorage, lens: GlassesLens, quantity?: number) => Promise<void>;
+  addItem: (product: RecordingGlassesProduct, variant: GlassesVariant, storage: GlassesStorage, lens: GlassesLens, quantity?: number, mode?: "add" | "set") => Promise<void>;
   removeItem: (cartItemId: string) => Promise<void>;
   updateQuantity: (cartItemId: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;
@@ -63,6 +63,85 @@ const getCurrentUserId = (): string | null => {
   }
 };
 
+const mapBackendToCartItems = (backendItems: any[]): CartItem[] => {
+  return (backendItems || []).map((bi) => {
+    const matchedProd = RECORDING_GLASSES_PRODUCTS.find(
+      (p) => p.id === bi.product?.id || p.slug === bi.product?.slug
+    ) || RECORDING_GLASSES_PRODUCTS[0];
+
+    const matchedVariant =
+      matchedProd.variants.find((v) => v.id === bi.variant?.id || v.name === bi.variant?.name) ||
+      matchedProd.variants[0];
+
+    const matchedStorage =
+      matchedProd.storageOptions.find(
+        (s) => s.id === bi.storage?.id || s.size === bi.storage?.size || s.size === bi.storage?.name
+      ) || matchedProd.storageOptions[0];
+
+    const matchedLens =
+      matchedProd.lensOptions.find((l) => l.id === bi.lens?.id || l.name === bi.lens?.name) ||
+      matchedProd.lensOptions[0];
+
+    return {
+      id: bi.id,
+      cartItemId: bi.cartItemId || `${matchedProd.id}-${matchedVariant.id}-${matchedStorage.id}-${matchedLens.id}`,
+      product: matchedProd,
+      variant: matchedVariant,
+      storage: matchedStorage,
+      lens: matchedLens,
+      quantity: bi.quantity,
+      unitPrice: bi.unitPrice,
+    };
+  });
+};
+
+const isSameCartItem = (bi: any, localItem: CartItem): boolean => {
+  const biProdId = bi.product?.id || bi.product?.slug;
+  const localProdSlug = localItem.product?.slug;
+  const localProdId = localItem.product?.id;
+  const isProdMatch =
+    biProdId === localProdSlug ||
+    biProdId === localProdId ||
+    bi.product?.slug === localProdSlug ||
+    bi.product?.id === localProdId;
+  if (!isProdMatch) return false;
+
+  const biVar = bi.variant;
+  const localVar = localItem.variant;
+  if (biVar && localVar) {
+    const varMatch =
+      biVar.id === localVar.id ||
+      biVar.name === localVar.name ||
+      biVar.name === localVar.colorName ||
+      biVar.colorName === localVar.name ||
+      biVar.colorName === localVar.colorName;
+    if (!varMatch) return false;
+  }
+
+  const biStor = bi.storage;
+  const localStor = localItem.storage;
+  if (biStor && localStor) {
+    const storMatch =
+      biStor.id === localStor.id ||
+      biStor.size === localStor.size ||
+      biStor.name === localStor.size ||
+      biStor.name === localStor.name;
+    if (!storMatch) return false;
+  }
+
+  const biLens = bi.lens;
+  const localLens = localItem.lens;
+  if (biLens && localLens) {
+    const lensMatch =
+      biLens.id === localLens.id ||
+      biLens.name === localLens.name ||
+      biLens.name === localLens.type;
+    if (!lensMatch) return false;
+  }
+
+  return true;
+};
+
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
@@ -75,7 +154,7 @@ export const useCartStore = create<CartStore>()(
       backendCart: null,
       isSyncing: false,
 
-      addItem: async (product, variant, storage, lens, quantity = 1) => {
+      addItem: async (product, variant, storage, lens, quantity = 1, mode: "add" | "set" = "add") => {
         const unitPrice = product.basePrice + storage.priceAdd + lens.priceAdd;
         const cartItemId = `${product.id}-${variant.id}-${storage.id}-${lens.id}`;
 
@@ -84,7 +163,8 @@ export const useCartStore = create<CartStore>()(
           const existingIndex = state.items.findIndex((i) => i.cartItemId === cartItemId);
           if (existingIndex > -1) {
             const updated = [...state.items];
-            updated[existingIndex] = { ...updated[existingIndex], quantity: updated[existingIndex].quantity + quantity };
+            const newQty = mode === "set" ? quantity : updated[existingIndex].quantity + quantity;
+            updated[existingIndex] = { ...updated[existingIndex], quantity: newQty };
             return { items: updated, isCartDrawerOpen: true };
           }
           return {
@@ -96,15 +176,23 @@ export const useCartStore = create<CartStore>()(
         // 2. Persist to backend DB if logged in
         if (getAuthToken()) {
           try {
-            const result = await cartApi.addItem({
-              productId: product.slug || product.id,
-              variantId: variant.id,
-              storageOptionId: storage.id,
-              lensOptionId: lens.id,
-              quantity,
-            });
+            const existingInBackend = get().backendCart?.items?.find((bi: any) => bi.cartItemId === cartItemId);
+            let result;
+            if (mode === "set" && existingInBackend?.id) {
+              result = await cartApi.updateQuantity(existingInBackend.id, quantity);
+            } else {
+              result = await cartApi.addItem({
+                productId: product.slug || product.id,
+                variantId: variant.id,
+                storageOptionId: storage.id,
+                lensOptionId: lens.id,
+                quantity,
+                mode,
+              });
+            }
             if (result.success && result.data) {
-              set({ backendCart: result.data });
+              const mapped = mapBackendToCartItems(result.data.items);
+              set({ backendCart: result.data, items: mapped });
             }
           } catch (e) {
             console.warn("Background cart save:", e);
@@ -114,13 +202,20 @@ export const useCartStore = create<CartStore>()(
 
       removeItem: async (cartItemId) => {
         const itemToRemove = get().items.find((i) => i.cartItemId === cartItemId);
+        const backendItem = get().backendCart?.items?.find((bi: any) => bi.cartItemId === cartItemId || bi.id === itemToRemove?.id);
+        const targetId = itemToRemove?.id || backendItem?.id;
+
         set((state) => ({
           items: state.items.filter((i) => i.cartItemId !== cartItemId),
         }));
 
-        if (getAuthToken() && itemToRemove?.id) {
+        if (getAuthToken() && targetId) {
           try {
-            await cartApi.removeItem(itemToRemove.id);
+            const result = await cartApi.removeItem(targetId);
+            if (result.success && result.data) {
+              const mapped = mapBackendToCartItems(result.data.items);
+              set({ backendCart: result.data, items: mapped });
+            }
           } catch (_) {}
         }
       },
@@ -132,13 +227,20 @@ export const useCartStore = create<CartStore>()(
         }
 
         const currentItem = get().items.find((i) => i.cartItemId === cartItemId);
+        const backendItem = get().backendCart?.items?.find((bi: any) => bi.cartItemId === cartItemId || bi.id === currentItem?.id);
+        const targetId = currentItem?.id || backendItem?.id;
+
         set((state) => ({
           items: state.items.map((i) => (i.cartItemId === cartItemId ? { ...i, quantity } : i)),
         }));
 
-        if (getAuthToken() && currentItem?.id) {
+        if (getAuthToken() && targetId) {
           try {
-            await cartApi.updateQuantity(currentItem.id, quantity);
+            const result = await cartApi.updateQuantity(targetId, quantity);
+            if (result.success && result.data) {
+              const mapped = mapBackendToCartItems(result.data.items);
+              set({ backendCart: result.data, items: mapped });
+            }
           } catch (_) {}
         }
       },
@@ -185,6 +287,7 @@ export const useCartStore = create<CartStore>()(
       removeCoupon: () => set({ appliedCoupon: null, discountPercentage: 0, discountAmount: 0 }),
 
       syncWithBackend: async () => {
+        if (get().isSyncing) return;
         set({ isSyncing: true });
         try {
           const token = getAuthToken();
@@ -206,60 +309,41 @@ export const useCartStore = create<CartStore>()(
           const couponCode = get().appliedCoupon || undefined;
           let result = await cartApi.get(couponCode);
 
-          // If local items exist, make sure they are saved to backend DB
-          const currentLocalItems = get().items;
-          if (currentLocalItems.length > 0) {
-            for (const item of currentLocalItems) {
-              try {
-                await cartApi.addItem({
-                  productId: item.product.slug || item.product.id,
-                  variantId: item.variant.id,
-                  storageOptionId: item.storage.id,
-                  lensOptionId: item.lens.id,
-                  quantity: item.quantity,
-                });
-              } catch (_) {}
+          if (result.success && result.data) {
+            const backendItems = result.data.items || [];
+            const currentLocalItems = get().items;
+
+            // Check if there are any guest items in local state that are NOT in backend DB cart
+            const unsyncedItems = currentLocalItems.filter((localItem) => {
+              return !backendItems.some((bi: any) => isSameCartItem(bi, localItem));
+            });
+
+            // Only push guest items that aren't in the backend DB yet
+            if (unsyncedItems.length > 0) {
+              for (const item of unsyncedItems) {
+                try {
+                  await cartApi.addItem({
+                    productId: item.product.slug || item.product.id,
+                    variantId: item.variant.id,
+                    storageOptionId: item.storage.id,
+                    lensOptionId: item.lens.id,
+                    quantity: item.quantity,
+                  });
+                } catch (_) {}
+              }
+              result = await cartApi.get(couponCode);
             }
-            result = await cartApi.get(couponCode);
           }
 
           if (result.success && result.data) {
-            set({ backendCart: result.data, isSyncing: false });
+            const backendItems = result.data.items || [];
+            const mappedItems: CartItem[] = mapBackendToCartItems(backendItems);
 
-            // If backend has items and local items is currently empty, load backend items
-            if (result.data.items && result.data.items.length > 0 && currentLocalItems.length === 0) {
-              const mappedItems: CartItem[] = result.data.items.map((bi) => {
-                const matchedProd = RECORDING_GLASSES_PRODUCTS.find(
-                  (p) => p.id === bi.product?.id || p.slug === bi.product?.slug
-                ) || RECORDING_GLASSES_PRODUCTS[0];
-
-                const matchedVariant =
-                  matchedProd.variants.find((v) => v.id === bi.variant?.id || v.name === bi.variant?.name) ||
-                  matchedProd.variants[0];
-
-                const matchedStorage =
-                  matchedProd.storageOptions.find(
-                    (s) => s.id === bi.storage?.id || s.size === bi.storage?.size || s.size === bi.storage?.name
-                  ) || matchedProd.storageOptions[0];
-
-                const matchedLens =
-                  matchedProd.lensOptions.find((l) => l.id === bi.lens?.id || l.name === bi.lens?.name) ||
-                  matchedProd.lensOptions[0];
-
-                return {
-                  id: bi.id,
-                  cartItemId: bi.cartItemId || `${matchedProd.id}-${matchedVariant.id}-${matchedStorage.id}-${matchedLens.id}`,
-                  product: matchedProd,
-                  variant: matchedVariant,
-                  storage: matchedStorage,
-                  lens: matchedLens,
-                  quantity: bi.quantity,
-                  unitPrice: bi.unitPrice,
-                };
-              });
-
-              set({ items: mappedItems });
-            }
+            set({
+              backendCart: result.data,
+              items: mappedItems,
+              isSyncing: false,
+            });
 
             if (result.data.appliedCoupon) {
               set({

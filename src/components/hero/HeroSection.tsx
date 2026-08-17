@@ -50,7 +50,8 @@ export default function HeroSection() {
       flagshipProduct.variants[0],
       flagshipProduct.storageOptions[0],
       flagshipProduct.lensOptions[0],
-      1
+      1,
+      "set"
     );
   };
 

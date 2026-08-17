@@ -49,13 +49,15 @@ export default function CheckoutPage() {
     address: "", city: "", country: "United States", postalCode: "", phone: "",
   });
 
-  const checkAuth = () => {
+  const checkAuth = (shouldSync = true) => {
     const token = getAuthToken();
     const isAuthed = !!token;
     setIsAuthenticated(isAuthed);
     setIsAuthChecked(true);
     if (isAuthed) {
-      syncWithBackend();
+      if (shouldSync) {
+        syncWithBackend();
+      }
       try {
         const raw = localStorage.getItem("spoken_odyssey_user") || localStorage.getItem("user");
         if (raw) {
@@ -73,12 +75,16 @@ export default function CheckoutPage() {
   };
 
   useEffect(() => {
-    checkAuth();
-    window.addEventListener("spoken_auth_changed", checkAuth);
-    window.addEventListener("storage", checkAuth);
+    checkAuth(true);
+
+    const handleAuthChange = () => checkAuth(true);
+    const handleStorageChange = () => checkAuth(false);
+
+    window.addEventListener("spoken_auth_changed", handleAuthChange);
+    window.addEventListener("storage", handleStorageChange);
     return () => {
-      window.removeEventListener("spoken_auth_changed", checkAuth);
-      window.removeEventListener("storage", checkAuth);
+      window.removeEventListener("spoken_auth_changed", handleAuthChange);
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, []);
 
@@ -117,8 +123,10 @@ export default function CheckoutPage() {
     setPaymentError(null);
 
     try {
+      // Do NOT build successUrl here — the backend builds it with the real DB orderId.
+      // Sending a custom successUrl from the frontend would override the backend's correct URL
+      // and replace orderId with {CHECKOUT_SESSION_ID} (a Stripe session ID, not a DB CUID).
       const origin = typeof window !== "undefined" ? window.location.origin : "https://odyssey-store-ten.vercel.app";
-      const successUrl = `${origin}/checkout/success?orderId={CHECKOUT_SESSION_ID}&orderNumber=ODYSSEY-CONFIRMED&session_id={CHECKOUT_SESSION_ID}`;
       const cancelUrl = `${origin}/checkout?cancelled=1`;
 
       const result = await paymentsApi.createCheckoutSession({
@@ -142,7 +150,6 @@ export default function CheckoutPage() {
         customerEmail: formData.email,
         customerName: `${formData.firstName} ${formData.lastName}`.trim(),
         customerPhone: formData.phone || undefined,
-        successUrl,
         cancelUrl,
       });
 
@@ -475,22 +482,30 @@ export default function CheckoutPage() {
             <div className="space-y-3">
               {(displayItems as any[]).map((item: any, i: number) => {
                 const name = item.productName || item.product?.name || "Product";
-                const qty = item.quantity;
+                const qty = item.quantity || 1;
+                const unitPrice = item.unitPrice || (typeof item.total === "number" ? item.total / qty : 0);
                 const variantName = item.variantName || item.variant?.colorName || "";
                 const storageName = item.storageName || item.storage?.size || "";
-                const price = typeof item.total === "number" ? item.total : (item.unitPrice * qty);
+                const price = typeof item.total === "number" ? item.total : (unitPrice * qty);
                 const image = item.image || item.product?.images?.hero;
                 return (
-                  <div key={item.id || item.cartItemId || i} className="flex items-center gap-3 text-xs">
+                  <div key={item.id || item.cartItemId || i} className="flex items-center gap-3 text-xs p-2 rounded-xl bg-slate-50 border border-slate-100">
                     {image && (
                       <img src={image} alt={name}
-                        className="w-14 h-14 rounded-xl object-cover bg-gray-50 border border-gray-200 flex-shrink-0" />
+                        className="w-12 h-12 rounded-lg object-cover bg-white border border-gray-200 flex-shrink-0" />
                     )}
                     <div className="flex-1 min-w-0">
-                      <span className="font-bold text-gray-900 block truncate">{name} ×{qty}</span>
-                      <span className="text-gray-500">{[variantName, storageName].filter(Boolean).join(" · ")}</span>
+                      <span className="font-semibold text-gray-900 block truncate">{name}</span>
+                      <span className="text-[11px] text-gray-500 block truncate">
+                        {[variantName, storageName].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="text-[11px] text-blue-600 font-medium">
+                        ${unitPrice.toFixed(2)} each × {qty} {qty > 1 ? "units" : "unit"}
+                      </span>
                     </div>
-                    <span className="font-bold text-gray-900 whitespace-nowrap">${price.toFixed(2)}</span>
+                    <div className="text-right">
+                      <span className="font-semibold text-gray-900 whitespace-nowrap block">${price.toFixed(2)}</span>
+                    </div>
                   </div>
                 );
               })}

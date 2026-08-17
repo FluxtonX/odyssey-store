@@ -32,20 +32,20 @@ import {
 gsap.registerPlugin(ScrollTrigger);
 
 // ============================================================================
-// CONSTANTS & 3D SPATIAL EXHIBIT DATA
 // ============================================================================
-const CAMERA_START_Z = 6;
-const CAMERA_END_Z = -58;
-const TOTAL_Z_DEPTH = CAMERA_START_Z - CAMERA_END_Z; // 80 units
+// CONSTANTS & 3D SPATIAL EXHIBIT DATA (2 Flagship Stations)
+// ============================================================================
+const CAMERA_START_Z = 4;
+const CAMERA_END_Z = -34;
+const TOTAL_Z_DEPTH = CAMERA_START_Z - CAMERA_END_Z; // 38 units
 
-// Build organic multi-angle exhibit configurations for all stations
+// Build organic multi-angle exhibit configurations for 2 stations
 function buildExhibitionStations(): ExhibitStationData[] {
   const p1 = RECORDING_GLASSES_PRODUCTS[0];
   const p2 = RECORDING_GLASSES_PRODUCTS[1];
-  const p3 = RECORDING_GLASSES_PRODUCTS[2];
 
   return [
-    // --- STATION 1: ODYSSEY PRO TITANIUM 4K (Flagship) ---
+    // --- STATION 1: ODYSSEY PRO TITANIUM 4K (Model W660 Flagship) ---
     {
       id: p1.id,
       slug: p1.slug,
@@ -56,7 +56,7 @@ function buildExhibitionStations(): ExhibitStationData[] {
       originalPrice: p1.originalPrice,
       rating: p1.rating,
       reviewsCount: p1.reviewsCount,
-      position: [1.9, 0.05, -14],
+      position: [1.7, 0.05, -9],
       pedestalColor: "#2563EB",
       images: [
         {
@@ -119,7 +119,7 @@ function buildExhibitionStations(): ExhibitStationData[] {
       originalPrice: p2.originalPrice,
       rating: p2.rating,
       reviewsCount: p2.reviewsCount,
-      position: [-2.1, 0.2, -33],
+      position: [-1.7, 0.15, -23],
       pedestalColor: "#D97706",
       images: [
         {
@@ -170,69 +170,6 @@ function buildExhibitionStations(): ExhibitStationData[] {
         },
       ],
     },
-
-    // --- STATION 3: ODYSSEY AUDIO & BLUE-LIGHT (Everyday Comfort) ---
-    {
-      id: p3.id,
-      slug: p3.slug,
-      name: p3.name,
-      tagline: p3.tagline,
-      badge: p3.badge,
-      price: p3.basePrice,
-      originalPrice: p3.originalPrice,
-      rating: p3.rating,
-      reviewsCount: p3.reviewsCount,
-      position: [2.0, -0.05, -52],
-      pedestalColor: "#059669",
-      images: [
-        {
-          id: "p3-hero",
-          url: p3.images.hero,
-          label: "All-Day Screen Comfort Filter",
-          category: "Featherweight Acetate",
-          pos: [0, 0.1, 0],
-          rot: [0, -0.16, 0],
-          size: [2.55, 1.7],
-          isHero: true,
-        },
-        {
-          id: "p3-angle",
-          url: p3.images.angle3D,
-          label: "Classic Italian Craftsmanship",
-          category: "Frame Aesthetic",
-          pos: [-1.85, 0.25, 0.85],
-          rot: [0, 0.32, 0],
-          size: [2.1, 1.45],
-        },
-        {
-          id: "p3-sensor",
-          url: p3.images.front,
-          label: "Ultra-Clear Blue Light Blocking",
-          category: "Daily Lens",
-          pos: [1.9, 0.3, 0.9],
-          rot: [0, -0.34, 0],
-          size: [2.05, 1.4],
-        },
-        {
-          id: "p3-temple",
-          url: p3.images.side,
-          label: "Leak-Proof Acoustic Speakers",
-          category: "Open-Ear Driver",
-          pos: [-1.5, -0.6, -0.95],
-          rot: [0, 0.22, 0],
-          size: [1.9, 1.3],
-        },
-        {
-          id: "p3-lifestyle",
-          url: p3.images.lifestyle,
-          label: "Effortless AI Voice Memory Sync",
-          category: "Studio POV",
-          pos: [1.55, -0.65, -0.95],
-          rot: [0, -0.22, 0],
-          size: [1.9, 1.3],
-        },
-      ],
-    }
   ];
 }
 
@@ -355,13 +292,13 @@ function ShowroomWorld({
 
   return (
     <>
-      {/* Studio Lighting Setup */}
-      <ambientLight intensity={0.7} color="#F8FAFC" />
+      {/* Studio Lighting Setup for High Visibility */}
+      <ambientLight intensity={1.3} color="#FFFFFF" />
 
       {/* Key Directional Light */}
       <directionalLight
-        position={[10, 12, 10]}
-        intensity={2.8}
+        position={[6, 12, 14]}
+        intensity={2.6}
         color="#FFFBF2"
         castShadow
         shadow-mapSize-width={2048}
@@ -376,28 +313,35 @@ function ShowroomWorld({
 
       {/* Fill Directional Light */}
       <directionalLight
-        position={[-8, 4, 0]}
-        intensity={1.2}
+        position={[-6, 6, 10]}
+        intensity={1.8}
         color="#2563EB"
+      />
+
+      {/* Frontal Direct Illumination */}
+      <directionalLight
+        position={[0, 4, 12]}
+        intensity={2.0}
+        color="#FFFFFF"
       />
 
       {/* Backlight / Rim Light */}
       <directionalLight
-        position={[0, 6, -80]}
+        position={[0, 6, -50]}
         intensity={2.0}
         color="#06B6D4"
       />
 
-      {/* Atmospheric Showroom Fog */}
-      <fog attach="fog" args={["#F8F9FB", 18, 75]} />
+      {/* Clean Relaxed Atmospheric Showroom Fog */}
+      <fog attach="fog" args={["#F8F9FB", 35, 110]} />
 
       {/* Architectural Gallery Floor */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -1.95, -34]}
+        position={[0, -1.95, -20]}
         receiveShadow
       >
-        <planeGeometry args={[45, 110, 32, 32]} />
+        <planeGeometry args={[45, 80, 32, 32]} />
         <meshPhysicalMaterial
           color="#F9FAFB"
           roughness={0.65}
@@ -409,16 +353,16 @@ function ShowroomWorld({
       </mesh>
 
       {/* Architectural Linear Ceiling Light Strip */}
-      <mesh position={[0, 5.2, -34]}>
-        <boxGeometry args={[0.08, 0.08, 110]} />
+      <mesh position={[0, 5.2, -20]}>
+        <boxGeometry args={[0.08, 0.08, 80]} />
         <meshBasicMaterial color="#2563EB" transparent opacity={0.22} />
       </mesh>
 
       {/* Global Soft Contact Shadows */}
       <ContactShadows
-        position={[0, -1.94, -34]}
+        position={[0, -1.94, -20]}
         opacity={0.35}
-        scale={60}
+        scale={50}
         blur={2.8}
         far={15}
         color="#0F172A"
@@ -593,7 +537,7 @@ export default function ScrollShowroom() {
 
   const stations = useMemo(() => buildExhibitionStations(), []);
 
-  // GSAP ScrollTrigger pinning with 500vh distance for relaxed, 65% reduced velocity
+  // GSAP ScrollTrigger pinning with 160vh distance for smooth, responsive scrolling
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -601,9 +545,9 @@ export default function ScrollShowroom() {
       ScrollTrigger.create({
         trigger: containerRef.current,
         start: "top top",
-        end: "+=500%", // 5x viewport height for majestic pacing
+        end: "+=160%", // Responsive 1.6x viewport distance
         pin: true,
-        scrub: 1.8, // 1.8s smooth scrub inertia
+        scrub: 0.8, // 0.8s snappy inertia
         onUpdate: (self) => {
           scrollProgressRef.current = self.progress;
           setDisplayProgress(self.progress);
@@ -648,10 +592,6 @@ export default function ScrollShowroom() {
     router.push("/checkout");
   }, [addItem, router]);
 
-  if (!hasWebGL) {
-    return null; // Graceful fallback
-  }
-
   const activeStation = stations[activeStationIndex] || stations[0];
 
   return (
@@ -677,14 +617,16 @@ export default function ScrollShowroom() {
         }}
         className="!absolute inset-0 z-0"
       >
-        <ShowroomWorld
-          stations={stations}
-          scrollProgressRef={scrollProgressRef}
-          mousePosRef={mousePosRef}
-          onActiveIndexChange={setActiveStationIndex}
-          onOrderDirect={handleOrderDirect}
-          currentCamZRef={currentCamZRef}
-        />
+        <React.Suspense fallback={null}>
+          <ShowroomWorld
+            stations={stations}
+            scrollProgressRef={scrollProgressRef}
+            mousePosRef={mousePosRef}
+            onActiveIndexChange={setActiveStationIndex}
+            onOrderDirect={handleOrderDirect}
+            currentCamZRef={currentCamZRef}
+          />
+        </React.Suspense>
       </Canvas>
 
       {/* Foreground HUD */}

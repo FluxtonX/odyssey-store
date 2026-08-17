@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, useMemo } from "react";
+import React, { useRef, useState, useMemo, useEffect } from "react";
 import { useFrame, useLoader, ThreeEvent } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
@@ -54,17 +54,33 @@ export function ExhibitCard3D({
 }) {
   const meshRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const pointerPos = useRef({ x: 0, y: 0 });
 
-  // Load high-resolution texture
-  const texture = useLoader(THREE.TextureLoader, config.url);
-  useMemo(() => {
-    if (texture) {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-    }
-  }, [texture]);
+  // Load high-resolution texture asynchronously with anonymous CORS
+  useEffect(() => {
+    let isMounted = true;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
+    loader.load(
+      config.url,
+      (loadedTex) => {
+        if (!isMounted) return;
+        loadedTex.colorSpace = THREE.SRGBColorSpace;
+        loadedTex.generateMipmaps = true;
+        loadedTex.minFilter = THREE.LinearMipmapLinearFilter;
+        setTexture(loadedTex);
+      },
+      undefined,
+      (err) => {
+        console.warn("Showroom texture loading fallback:", config.url, err);
+      }
+    );
+
+    return () => {
+      isMounted = false;
+    };
+  }, [config.url]);
 
   // Distance from camera to this card for LOD & opacity fading
   const worldZ = stationPos[2] + config.pos[2];
@@ -136,21 +152,19 @@ export function ExhibitCard3D({
         onPointerOver={handlePointerOver}
         onPointerOut={handlePointerOut}
         onPointerMove={handlePointerMove}
-        onClick={onSelectProduct}
         castShadow={isNear}
         receiveShadow
       >
         <planeGeometry args={[w, h, 16, 16]} />
         <meshPhysicalMaterial
-          map={texture}
-          roughness={0.25}
-          metalness={0.1}
-          clearcoat={0.3}
-          clearcoatRoughness={0.15}
-          reflectivity={0.5}
+          map={texture || undefined}
+          color={texture ? "#FFFFFF" : "#E2E8F0"}
+          roughness={0.18}
+          metalness={0.05}
+          clearcoat={0.4}
+          clearcoatRoughness={0.1}
+          reflectivity={0.6}
           side={THREE.DoubleSide}
-          transparent={isFar}
-          opacity={isFar ? 0.35 : 1}
         />
       </mesh>
 
@@ -165,7 +179,7 @@ export function ExhibitCard3D({
           thickness={0.04}
           ior={1.4}
           transparent
-          opacity={isFar ? 0.2 : 0.8}
+          opacity={0.85}
         />
       </mesh>
 

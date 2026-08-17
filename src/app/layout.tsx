@@ -1,8 +1,23 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Plus_Jakarta_Sans, Outfit } from "next/font/google";
 import "./globals.css";
 import LenisProvider from "@/components/providers/LenisProvider";
 import AuthSyncListener from "@/components/auth/AuthSyncListener";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "SpokenOdyssey Smart Glasses — Premium Flagship Store",
@@ -17,8 +32,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="h-full antialiased dark">
-      <body className="min-h-full flex flex-col bg-[#0B0F19] text-white overflow-x-hidden selection:bg-[#4A3AFF] selection:text-white">
+    <html lang="en" className={`h-full antialiased ${plusJakartaSans.variable} ${outfit.variable}`}>
+      <body className="min-h-full flex flex-col bg-white text-gray-900 font-sans overflow-x-hidden selection:bg-[#2563EB] selection:text-white">
         <Suspense fallback={null}>
           <AuthSyncListener />
         </Suspense>

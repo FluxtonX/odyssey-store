@@ -51,6 +51,22 @@ function SuccessContent() {
         sessionId: sessionId || undefined,
         orderId: orderId || undefined,
       })
+      .then((res) => {
+        if (res.success && res.data) {
+          const verified: any = res.data;
+          setTracking((prev: any) => ({
+            ...prev,
+            orderNumber: verified.orderNumber,
+            status: verified.status,
+            estimatedDelivery: verified.estimatedDelivery || verified.shipments?.[0]?.estimatedDelivery,
+            items: verified.items,
+            subtotal: verified.subtotal,
+            discount: verified.discount,
+            shippingCost: verified.shippingCost,
+            total: verified.total,
+          }));
+        }
+      })
       .catch(() => {})
       .finally(() => {
         // 2. Fetch updated tracking details
@@ -59,7 +75,9 @@ function SuccessContent() {
           ordersApi
             .getTracking(targetId)
             .then((res) => {
-              if (res.success) setTracking(res.data);
+              if (res.success && res.data) {
+                setTracking(res.data);
+              }
             })
             .catch(() => {})
             .finally(() => setLoading(false));

@@ -74,7 +74,8 @@ export default function GlassesMarquee() {
       product.variants[0],
       product.storageOptions[0],
       product.lensOptions[0],
-      1
+      1,
+      "set"
     );
     router.push("/checkout");
   };

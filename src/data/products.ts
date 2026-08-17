@@ -11,6 +11,7 @@ export interface GlassesStorage {
   size: string;
   priceAdd: number;
   description: string;
+  name?: string; // Optional name field for backend compatibility
 }
 
 export interface GlassesLens {

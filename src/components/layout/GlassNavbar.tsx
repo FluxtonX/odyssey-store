@@ -39,8 +39,16 @@ export default function GlassNavbar() {
         const user = JSON.parse(rawUser);
         const name = user.displayName || user.fullName || user.name || "Member";
         setUserName(name);
-        const photo = user.photoURL || user.photoUrl || user.avatar || user.picture || user.image || null;
-        setUserPhoto(photo);
+        const photo =
+          user.photoURL ||
+          user.photoUrl ||
+          user.photo ||
+          user.avatar ||
+          user.picture ||
+          user.image ||
+          user.profilePicture ||
+          null;
+        if (photo) setUserPhoto(photo);
         const parts = name.trim().split(" ");
         setUserInitials(
           parts.length >= 2
@@ -59,7 +67,16 @@ export default function GlassNavbar() {
         .then((resData) => {
           if (resData.success && resData.data) {
             const u = resData.data;
-            if (u.photoURL) setUserPhoto(u.photoURL);
+            const photo =
+              u.photoURL ||
+              u.photoUrl ||
+              u.photo ||
+              u.avatar ||
+              u.picture ||
+              u.image ||
+              u.profilePicture ||
+              null;
+            if (photo) setUserPhoto(photo);
             const name = u.displayName || u.fullName || u.name || "Member";
             setUserName(name);
             const parts = name.trim().split(" ");
